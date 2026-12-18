@@ -47,15 +47,72 @@ document.addEventListener('DOMContentLoaded', function () {
     textNode.parentNode.replaceChild(fragment, textNode);
   });
 
-  function openEmbeddedReference(event) {
-    var reference = event.target.closest('[data-source-href]');
-    if (!reference) return;
-    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
-    event.preventDefault();
-    event.stopPropagation();
-    window.open(reference.getAttribute('data-source-href'), 'source');
+  function referenceLine(reference) {
+    if (!reference) return null;
+    var href = reference.getAttribute('data-source-href') || reference.getAttribute('href');
+    var url = new URL(href, document.baseURI);
+    var sourceURL = new URL('../all.html', document.baseURI);
+    var match = /^#line(\d{4})$/.exec(url.hash);
+    url.hash = '';
+    return match && url.href === sourceURL.href ? match[1] : null;
   }
 
-  document.addEventListener('click', openEmbeddedReference);
-  document.addEventListener('keydown', openEmbeddedReference);
+  function openSourceReference(event) {
+    var reference = sourceReference(event.target);
+    if (!reference) return;
+    var embedded = reference.hasAttribute('data-source-href');
+    if (event.type === 'keydown' && (!embedded || event.key !== 'Enter' && event.key !== ' ')) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    var line = referenceLine(reference);
+    if (!line || window.parent === window && !embedded) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'lions:source-navigate', line: line }, '*');
+    } else {
+      window.open(reference.getAttribute('data-source-href'), 'source');
+    }
+  }
+
+  document.addEventListener('click', openSourceReference);
+  document.addEventListener('keydown', openSourceReference);
+
+  var previewLine = null;
+
+  function sourceReference(target) {
+    var element = target && (target.nodeType === 1 ? target : target.parentElement);
+    return element && element.closest('[data-source-href], a[href]');
+  }
+
+  function clearPreview() {
+    previewLine = null;
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'lions:source-preview', line: null }, '*');
+    }
+  }
+
+  // Only the latest interaction owns the preview. A clicked link can keep
+  // DOM focus, but leaving a later hover must not restore its highlight.
+  function updatePreview(target) {
+    var line = referenceLine(sourceReference(target));
+    if (line === previewLine) return;
+    previewLine = line;
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'lions:source-preview', line: line }, '*');
+    }
+  }
+
+  document.addEventListener('mouseover', function (event) {
+    updatePreview(event.target);
+  });
+  document.addEventListener('mouseout', function (event) {
+    updatePreview(event.relatedTarget);
+  });
+  document.addEventListener('focusin', function (event) {
+    updatePreview(event.target);
+  });
+  document.addEventListener('focusout', function (event) {
+    updatePreview(event.relatedTarget);
+  });
+  window.addEventListener('pagehide', clearPreview);
 });

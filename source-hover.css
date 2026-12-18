@@ -1,0 +1,15 @@
+.lions-source-hover {
+  position: fixed;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+  background: rgba(255, 220, 75, 0.3);
+  box-shadow: inset 3px 0 #c49300;
+  opacity: 1;
+  transition: opacity 1s ease;
+}
+
+.lions-source-hover.is-fading {
+  opacity: 0;
+}
